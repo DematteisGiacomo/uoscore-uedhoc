@@ -94,12 +94,33 @@ struct req_resp_context {
 	enum echo_state echo_state_machine;
 };
 
+/**
+ * @brief Transforms an OSCORE plaintext in place, for example to apply
+ *        SCHC compression to the inner CoAP message (RFC 8824).
+ *
+ * @param plaintext the plaintext, updated in place including its length
+ * @param size capacity of the buffer at plaintext->ptr
+ * @param arg the argument registered with the hook
+ * @return ok, or an error that aborts the processing of the message
+ */
+typedef enum err (*oscore_plaintext_hook_t)(struct byte_array *plaintext,
+					    uint32_t size, void *arg);
+
+/* Optional plaintext transformations applied before encryption and after
+ * decryption. NULL hooks leave the plaintext unchanged. */
+struct oscore_plaintext_hooks {
+	oscore_plaintext_hook_t compress;
+	oscore_plaintext_hook_t decompress;
+	void *arg;
+};
+
 /* Context struct containing all contexts*/
 struct context {
 	struct req_resp_context rrc;
 	struct common_context cc;
 	struct sender_context sc;
 	struct recipient_context rc;
+	struct oscore_plaintext_hooks plaintext_hooks;
 };
 
 /**

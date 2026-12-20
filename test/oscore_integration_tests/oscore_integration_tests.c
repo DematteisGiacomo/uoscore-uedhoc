@@ -1407,6 +1407,143 @@ void t17_oscore_long_id_context(void)
 #endif
 }
 
+struct code_elision {
+	uint8_t code;
+	int compress_calls;
+	int decompress_calls;
+};
+
+static enum err code_elide(struct byte_array *plaintext, uint32_t size,
+			   void *arg)
+{
+	struct code_elision *e = arg;
+
+	(void)size;
+	e->compress_calls++;
+	e->code = plaintext->ptr[0];
+	memmove(plaintext->ptr, plaintext->ptr + 1, plaintext->len - 1);
+	plaintext->len--;
+	return ok;
+}
+
+static enum err code_restore(struct byte_array *plaintext, uint32_t size,
+			     void *arg)
+{
+	struct code_elision *e = arg;
+
+	if (plaintext->len + 1 > size) {
+		return buffer_to_small;
+	}
+	e->decompress_calls++;
+	memmove(plaintext->ptr + 1, plaintext->ptr, plaintext->len);
+	plaintext->ptr[0] = e->code;
+	plaintext->len++;
+	return ok;
+}
+
+static enum err hook_fails(struct byte_array *plaintext, uint32_t size,
+			   void *arg)
+{
+	(void)plaintext;
+	(void)size;
+	(void)arg;
+	return unexpected_result_from_ext_lib;
+}
+
+/**
+ * Plaintext hooks transform the plaintext before encryption and after
+ * decryption, for example for SCHC compression of the inner message
+ * (RFC 8824). A request and its response with a hook that elides the code
+ * are one byte shorter and decrypt to the original messages.
+ */
+void t18_oscore_plaintext_hooks(void)
+{
+	struct context cc;
+	struct context cs;
+	struct oscore_init_params params_client =
+		get_default_params(NORMAL, FRESH);
+	struct oscore_init_params params_server =
+		get_default_params(REVERSED, FRESH);
+	struct code_elision elision = { 0 };
+	const struct oscore_plaintext_hooks hooks = {
+		.compress = code_elide,
+		.decompress = code_restore,
+		.arg = &elision,
+	};
+	const struct oscore_plaintext_hooks failing = {
+		.compress = hook_fails,
+	};
+	uint8_t oscore_pkt[256];
+	uint32_t oscore_pkt_len = sizeof(oscore_pkt);
+	uint32_t plain_len;
+	uint8_t coap_pkt[256];
+	uint32_t coap_pkt_len = sizeof(coap_pkt);
+
+	zassert_equal(oscore_context_init(&params_client, &cc), ok,
+		      "Error in oscore_context_init for client");
+	zassert_equal(oscore_context_init(&params_server, &cs), ok,
+		      "Error in oscore_context_init for server");
+
+	zassert_equal(coap2oscore((uint8_t *)T1__COAP_REQ, T1__COAP_REQ_LEN,
+				  oscore_pkt, &oscore_pkt_len, &cc),
+		      ok, "Error in coap2oscore!");
+	zassert_equal(oscore2coap(oscore_pkt, oscore_pkt_len, coap_pkt,
+				  &coap_pkt_len, &cs),
+		      ok, "Error in oscore2coap!");
+	plain_len = oscore_pkt_len;
+
+	zassert_equal(oscore_context_plaintext_hooks_set(NULL, &hooks),
+		      wrong_parameter, "NULL context accepted");
+	zassert_equal(oscore_context_plaintext_hooks_set(&cc, &hooks), ok,
+		      "Error setting the client hooks");
+	zassert_equal(oscore_context_plaintext_hooks_set(&cs, &hooks), ok,
+		      "Error setting the server hooks");
+
+	oscore_pkt_len = sizeof(oscore_pkt);
+	coap_pkt_len = sizeof(coap_pkt);
+	zassert_equal(coap2oscore((uint8_t *)T1__COAP_REQ, T1__COAP_REQ_LEN,
+				  oscore_pkt, &oscore_pkt_len, &cc),
+		      ok, "Error in coap2oscore with hooks!");
+	zassert_equal(oscore_pkt_len, plain_len - 1,
+		      "compressed request has the wrong length");
+	zassert_equal(oscore2coap(oscore_pkt, oscore_pkt_len, coap_pkt,
+				  &coap_pkt_len, &cs),
+		      ok, "Error in oscore2coap with hooks!");
+	zassert_equal(coap_pkt_len, T1__COAP_REQ_LEN, "wrong request length");
+	zassert_mem_equal__(coap_pkt, T1__COAP_REQ, T1__COAP_REQ_LEN,
+			    "wrong request");
+
+	oscore_pkt_len = sizeof(oscore_pkt);
+	coap_pkt_len = sizeof(coap_pkt);
+	zassert_equal(coap2oscore((uint8_t *)T1__COAP_RESPONSE,
+				  T1__COAP_RESPONSE_LEN, oscore_pkt,
+				  &oscore_pkt_len, &cs),
+		      ok, "Error in coap2oscore with hooks!");
+	zassert_equal(oscore2coap(oscore_pkt, oscore_pkt_len, coap_pkt,
+				  &coap_pkt_len, &cc),
+		      ok, "Error in oscore2coap with hooks!");
+	zassert_equal(coap_pkt_len, T1__COAP_RESPONSE_LEN,
+		      "wrong response length");
+	zassert_mem_equal__(coap_pkt, T1__COAP_RESPONSE, T1__COAP_RESPONSE_LEN,
+			    "wrong response");
+	zassert_equal(elision.compress_calls, 2, "compress not called twice");
+	zassert_equal(elision.decompress_calls, 2,
+		      "decompress not called twice");
+
+	zassert_equal(oscore_context_plaintext_hooks_set(&cc, &failing), ok,
+		      "Error setting the failing hook");
+	oscore_pkt_len = sizeof(oscore_pkt);
+	zassert_equal(coap2oscore((uint8_t *)T1__COAP_REQ, T1__COAP_REQ_LEN,
+				  oscore_pkt, &oscore_pkt_len, &cc),
+		      unexpected_result_from_ext_lib,
+		      "hook error not returned");
+
+	zassert_equal(oscore_context_init(&params_client, &cc), ok,
+		      "Error in oscore_context_init for client");
+	zassert_is_null(cc.plaintext_hooks.compress,
+			"oscore_context_init kept the hooks");
+}
+
 /**
  * A message with an unknown CoAP version is not processed (RFC 7252 Section 3).
  */

@@ -116,6 +116,19 @@ enum err oscore_context_init(struct oscore_init_params *params,
 enum err oscore_context_deinit(struct context *c);
 
 /**
+ * @brief Registers plaintext hooks on an initialized context. The compress
+ * hook runs on the plaintext of every outgoing message before encryption,
+ * the decompress hook on every incoming plaintext after decryption.
+ * oscore_context_init() clears the hooks.
+ *
+ * @param	c the context
+ * @param	hooks the hooks, or NULL to clear them
+ * @return  err
+ */
+enum err oscore_context_plaintext_hooks_set(
+	struct context *c, const struct oscore_plaintext_hooks *hooks);
+
+/**
  * @brief  	Checks if the packet in buf_in is a OSCORE packet.
  * 		If so it converts it to a CoAP packet and sets the oscore_pkg to
  * 		true in order to indicate the caller function that a

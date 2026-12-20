@@ -174,6 +174,7 @@ enum err oscore_context_init(struct oscore_init_params *params,
 	c->rc.recipient_key_id = 0;
 	c->cc.master_salt = params->master_salt;
 	c->cc.id_context = params->id_context;
+	memset(&c->plaintext_hooks, 0, sizeof(c->plaintext_hooks));
 	c->cc.common_iv.len = sizeof(c->cc.common_iv_buf);
 	c->cc.common_iv.ptr = c->cc.common_iv_buf;
 	TRY(derive_common_iv(&c->cc));
@@ -238,6 +239,22 @@ enum err oscore_context_deinit(struct context *c)
 
 	TRY(r_sender);
 	TRY(r_recipient);
+	return ok;
+}
+
+enum err oscore_context_plaintext_hooks_set(
+	struct context *c, const struct oscore_plaintext_hooks *hooks)
+{
+	if (NULL == c) {
+		return wrong_parameter;
+	}
+
+	if (NULL == hooks) {
+		memset(&c->plaintext_hooks, 0, sizeof(c->plaintext_hooks));
+	} else {
+		c->plaintext_hooks = *hooks;
+	}
+
 	return ok;
 }
 

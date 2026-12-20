@@ -650,6 +650,11 @@ enum err coap2oscore(uint8_t *buf_o_coap, uint32_t buf_o_coap_len,
 	/* Combine code, E-options and payload of CoAP to plaintext */
 	TRY(plaintext_setup(&o_coap_pkt, e_options, e_options_cnt, &plaintext));
 
+	if (NULL != c->plaintext_hooks.compress) {
+		TRY(c->plaintext_hooks.compress(&plaintext, plaintext.len,
+						c->plaintext_hooks.arg));
+	}
+
 	/* Generate ciphertext array */
 	BYTE_ARRAY_NEW(ciphertext, MAX_CIPHERTEXT_LEN,
 		       plaintext.len + AUTH_TAG_LEN);

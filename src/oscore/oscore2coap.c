@@ -347,6 +347,11 @@ decrypt_wrapper(struct byte_array *ciphertext, struct byte_array *plaintext,
 	TRY(oscore_cose_decrypt(ciphertext, plaintext, &nonce, &aad,
 				&c->rc.recipient_key, c->rc.recipient_key_id));
 
+	if (NULL != c->plaintext_hooks.decompress) {
+		TRY(c->plaintext_hooks.decompress(plaintext, MAX_PLAINTEXT_LEN,
+						  c->plaintext_hooks.arg));
+	}
+
 	/* Update nonce only after successful decryption (for handling future responses) */
 	if (NULL != new_nonce_oscore_option) {
 		TRY(byte_array_cpy(&c->rrc.nonce, &nonce, NONCE_LEN));
@@ -400,7 +405,11 @@ enum err oscore2coap(uint8_t *buf_in, uint32_t buf_in_len, uint8_t *buf_out,
 	/* Setup buffer for the plaintext. The plaintext is shorter than the 
 	ciphertext because of the authentication tag*/
 	uint32_t plaintext_bytes_len = ciphertext->len - AUTH_TAG_LEN;
-	BYTE_ARRAY_NEW(plaintext, MAX_PLAINTEXT_LEN, plaintext_bytes_len);
+	if (plaintext_bytes_len > MAX_PLAINTEXT_LEN) {
+		return vla_insufficient_size;
+	}
+	BYTE_ARRAY_NEW(plaintext, MAX_PLAINTEXT_LEN, MAX_PLAINTEXT_LEN);
+	plaintext.len = plaintext_bytes_len;
 	/* TODO plaintext can be moved inside decrypt_wrapper to simplify the code.
 	   To do so, refactor of echo_val_is_fresh is needed, to operate on o_coap_packet. */
 

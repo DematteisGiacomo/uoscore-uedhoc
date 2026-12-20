@@ -26,6 +26,7 @@ void t12_oscore_server_replay_multi_byte_piv(void);
 void t25_oscore_server_unknown_coap_version(void);
 void t26_oscore_empty_messages(void);
 void t13_oscore_long_ids(void);
+void t18_oscore_plaintext_hooks(void);
 void t14_oscore_master_secret_key_id(void);
 void t15_oscore_client_refuses_nested_oscore(void);
 void t16_oscore_server_refuses_nested_oscore(void);

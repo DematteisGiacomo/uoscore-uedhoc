@@ -98,6 +98,7 @@
 #define TEST_EDHOC_INITIATOR_STATIC_DH_KID_PSA_RFC9529 82
 #define TEST_EDHOC_RESPONDER_STATIC_DH_KID_PSA_RFC9529 83
 #define TEST_EPHEMERAL_DH_KEY_GEN_PSA 84
+#define T18_OSCORE_PLAINTEXT_HOOKS 85
 
 // if this macro is defined all tests will be executed
  #define EXECUTE_ALL_TESTS
@@ -202,6 +203,11 @@ ZTEST(uoscore_uedhoc, t12_oscore)
 ZTEST(uoscore_uedhoc, t13_oscore_long_ids)
 {
 	skip(T13_OSCORE_LONG_IDS, t13_oscore_long_ids);
+}
+
+ZTEST(uoscore_uedhoc, t18_oscore_plaintext_hooks)
+{
+	skip(T18_OSCORE_PLAINTEXT_HOOKS, t18_oscore_plaintext_hooks);
 }
 
 ZTEST(uoscore_uedhoc, t14_oscore_master_secret_key_id)
