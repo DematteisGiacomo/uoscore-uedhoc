@@ -645,13 +645,17 @@ enum err coap2oscore(uint8_t *buf_o_coap, uint32_t buf_o_coap_len,
 	}
 
 	/* Setup buffer for plaintext */
-	BYTE_ARRAY_NEW(plaintext, MAX_PLAINTEXT_LEN, plaintext_len);
+	if (plaintext_len > MAX_PLAINTEXT_LEN) {
+		return vla_insufficient_size;
+	}
+	BYTE_ARRAY_NEW(plaintext, MAX_PLAINTEXT_LEN, MAX_PLAINTEXT_LEN);
+	plaintext.len = plaintext_len;
 
 	/* Combine code, E-options and payload of CoAP to plaintext */
 	TRY(plaintext_setup(&o_coap_pkt, e_options, e_options_cnt, &plaintext));
 
 	if (NULL != c->plaintext_hooks.compress) {
-		TRY(c->plaintext_hooks.compress(&plaintext, plaintext.len,
+		TRY(c->plaintext_hooks.compress(&plaintext, MAX_PLAINTEXT_LEN,
 						c->plaintext_hooks.arg));
 	}
 
